@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0b0f17" />
+  <meta name="theme-color" content="#24262c" />
   <title>Finanzas Hogar USD</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css" />
@@ -140,6 +140,25 @@
       </section>
     </main>
 
+    <!-- VISTA 4: WRAPPED MENSUAL Y ANUAL -->
+    <main id="viewWrapped" class="view">
+      <section class="card wrapped-hero">
+        <div class="section-title">
+          <h3>✨ Cierre Financiero (Wrapped)</h3>
+        </div>
+        <div class="segmented" style="margin-bottom: 12px;">
+          <button type="button" class="seg-btn wrap-mode-btn active" data-mode="mensual" onclick="setWrappedMode('mensual')">Cierre Mensual</button>
+          <button type="button" class="seg-btn wrap-mode-btn" data-mode="anual" onclick="setWrappedMode('anual')">Cierre Anual</button>
+        </div>
+        <div class="wrapped-filter">
+          <label id="wrappedSelectLabel" for="wrappedPeriodSelect">Selecciona el mes:</label>
+          <select id="wrappedPeriodSelect" onchange="renderWrapped()"></select>
+        </div>
+      </section>
+
+      <div id="wrappedContent"></div>
+    </main>
+
     <!-- Barra inferior de navegación -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-target="viewHome">
@@ -154,6 +173,10 @@
         <span>📋</span>
         <small>Historial</small>
       </button>
+      <button class="nav-item" data-target="viewWrapped">
+        <span>✨</span>
+        <small>Wrapped</small>
+      </button>
     </nav>
   </div>
 
@@ -166,8 +189,8 @@
       </div>
       <form id="formMovement" class="stack-form">
         <div class="segmented">
-          <button type="button" class="seg-btn active" data-tipo="Gasto" onclick="setMovementType('Gasto')">Gasto</button>
-          <button type="button" class="seg-btn" data-tipo="Ingreso" onclick="setMovementType('Ingreso')">Ingreso</button>
+          <button type="button" class="seg-btn mov-type-btn active" data-tipo="Gasto" onclick="setMovementType('Gasto')">Gasto</button>
+          <button type="button" class="seg-btn mov-type-btn" data-tipo="Ingreso" onclick="setMovementType('Ingreso')">Ingreso</button>
         </div>
         <input type="hidden" id="movTipo" value="Gasto" />
 
@@ -187,7 +210,8 @@
             <option value="Mercado">Mercado</option>
             <option value="Vivienda">Vivienda</option>
             <option value="Servicios">Servicios</option>
-            <option value="Transporte">Transporte</option>
+            <option value="Vehículo">Vehículo</option>
+            <option value="Mascotas">Mascotas</option>
             <option value="Salud">Salud</option>
             <option value="Salidas">Salidas</option>
             <option value="Gustos">Gustos</option>
@@ -208,7 +232,7 @@
         </div>
 
         <label>Descripción</label>
-        <input type="text" id="movDescripcion" placeholder="Ej. Supermercado, Quincena, Café..." required />
+        <input type="text" id="movDescripcion" placeholder="Ej. Supermercado, Gasolina moto, Comida gatos..." required />
 
         <button type="submit" class="submit-btn">Guardar movimiento</button>
       </form>
@@ -224,7 +248,7 @@
       </div>
       <form id="formCashea" class="stack-form">
         <label>Artículo o comercio</label>
-        <input type="text" id="casheaNombre" placeholder="Ej. Zapatos, Cauchos, Mercado..." required />
+        <input type="text" id="casheaNombre" placeholder="Ej. Zapatos, Cauchos moto, Mercado..." required />
 
         <label>Monto de cada cuota ($ USD)</label>
         <input type="number" id="casheaMonto" step="0.01" min="0.01" placeholder="0.00" required />

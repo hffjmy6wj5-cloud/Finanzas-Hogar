@@ -9,8 +9,8 @@ let state = {
 
 let partnerName = localStorage.getItem("partnerName") || "Esposa";
 let activeUser = localStorage.getItem("activeUser") || "Josué";
+let wrappedMode = "mensual";
 
-// Formateador de moneda USD
 function fmtUSD(num) {
   return "$" + (Number(num) || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -18,7 +18,6 @@ function fmtUSD(num) {
   });
 }
 
-// Inicialización
 document.addEventListener("DOMContentLoaded", () => {
   initUserSwitch();
   initNavigation();
@@ -67,6 +66,7 @@ function initUserSwitch() {
         localStorage.setItem("activeUser", activeUser);
       }
       updatePills();
+      renderWrapped();
     }
   });
 
@@ -94,7 +94,6 @@ function setDefaultDates() {
   if (casheaInput) casheaInput.value = today;
 }
 
-// Cargar datos desde Google Sheets
 async function loadData() {
   const loader = document.getElementById("loader");
   loader.classList.remove("hidden");
@@ -116,7 +115,6 @@ async function loadData() {
   }
 }
 
-// Enviar acción POST sin bloqueo CORS
 async function postAction(payload) {
   const loader = document.getElementById("loader");
   loader.classList.remove("hidden");
@@ -140,18 +138,19 @@ async function postAction(payload) {
   return false;
 }
 
-// Renderizado general
 function renderAll() {
   renderSummaryAndBudget();
   renderDuePayments();
   renderMovements();
   renderGoalsAndBudgetEditor();
   populateGoalSelects();
+  populateWrappedPeriods();
+  renderWrapped();
 }
 
 function renderSummaryAndBudget() {
   const now = new Date();
-  const currentMonth = now.toISOString().slice(0, 7); // YYYY-MM
+  const currentMonth = now.toISOString().slice(0, 7);
 
   let totalIngresos = 0;
   let totalGastos = 0;
@@ -187,7 +186,6 @@ function renderSummaryAndBudget() {
         }
       }
     } else if (m.Tipo === "Gasto") {
-      // Si el gasto se pagó usando un objetivo/reserva, no resta del efectivo libre del día a día
       if (!m.Objetivo) {
         totalGastos += monto;
       }
@@ -206,7 +204,6 @@ function renderSummaryAndBudget() {
   document.getElementById("monthExpense").textContent = fmtUSD(mesGastos);
   document.getElementById("monthSaved").textContent = fmtUSD(mesAhorro);
 
-  // Barras de presupuesto por porcentaje
   const budgetContainer = document.getElementById("budgetBars");
   budgetContainer.innerHTML = "";
 
@@ -289,6 +286,14 @@ async function confirmScheduledPayment(id) {
   });
 }
 
+async function deleteMovement(row, desc, monto) {
+  if (!confirm(`¿Eliminar "${desc}" (${fmtUSD(monto)})?`)) return;
+  await postAction({
+    action: "delete_movement",
+    row: row
+  });
+}
+
 function renderMovements() {
   const recentEl = document.getElementById("recentMovements");
   const fullEl = document.getElementById("fullMovementsList");
@@ -308,15 +313,19 @@ function renderMovements() {
     const sign = isIncome ? "+" : isSave ? "🎯 " : "-";
     const cls = isIncome ? "pos" : isSave ? "info" : "neg";
     const metaTag = m.Objetivo ? ` • ${m.Objetivo}` : "";
+    const catTag = m.Categoria ? ` (${m.Categoria})` : "";
+    const titulo = m.Descripcion || m.Categoria || "Movimiento";
+    const safeDesc = titulo.replace(/'/g, "\\'").replace(/"/g, "&quot;");
 
     const html = `
       <div class="list-row">
         <div class="row-main">
-          <span class="row-title">${m.Descripcion || m.Categoria}</span>
-          <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${metaTag} • ${m.Fecha}</span>
+          <span class="row-title">${titulo}</span>
+          <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
         </div>
-        <div class="row-right">
+        <div class="mov-right-group">
           <strong class="${cls}">${sign}${fmtUSD(m.Monto)}</strong>
+          <button class="delete-row-btn" title="Borrar movimiento" onclick="deleteMovement(${m._row}, '${safeDesc}', ${Number(m.Monto) || 0})">🗑️</button>
         </div>
       </div>
     `;
@@ -325,7 +334,6 @@ function renderMovements() {
     fullEl.insertAdjacentHTML("beforeend", html);
   });
 
-  // Lista completa de pagos programados activos
   const activos = state.pagosProgramados.filter(p => p.Estado === "Activo");
   if (activos.length === 0) {
     schedEl.innerHTML = `<p class="helper-text">No tienes pagos fijos ni cuotas Cashea activas.</p>`;
@@ -376,7 +384,6 @@ function renderGoalsAndBudgetEditor() {
     `);
   });
 
-  // Editor de porcentajes
   const inputsEl = document.getElementById("budgetInputs");
   inputsEl.innerHTML = "";
   state.presupuesto.forEach(r => {
@@ -403,7 +410,217 @@ function populateGoalSelects() {
   });
 }
 
-// Lógica de modales y formularios
+// --- WRAPPED MENSUAL Y ANUAL ---
+function setWrappedMode(mode) {
+  wrappedMode = mode;
+  document.querySelectorAll(".wrap-mode-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === mode);
+  });
+  document.getElementById("wrappedSelectLabel").textContent =
+    mode === "mensual" ? "Selecciona el mes:" : "Selecciona el año:";
+  populateWrappedPeriods();
+  renderWrapped();
+}
+
+function formatMonthLabel(ym) {
+  const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  const [y, m] = ym.split("-");
+  const idx = parseInt(m, 10) - 1;
+  return `${meses[idx] || m} ${y}`;
+}
+
+function populateWrappedPeriods() {
+  const sel = document.getElementById("wrappedPeriodSelect");
+  const prevVal = sel.value;
+  const now = new Date();
+  const currentYM = now.toISOString().slice(0, 7);
+  const currentY = now.toISOString().slice(0, 4);
+
+  const set = new Set();
+  set.add(wrappedMode === "mensual" ? currentYM : currentY);
+
+  state.movimientos.forEach(m => {
+    const f = String(m.Fecha || "");
+    if (wrappedMode === "mensual" && f.length >= 7) {
+      set.add(f.slice(0, 7));
+    } else if (wrappedMode === "anual" && f.length >= 4) {
+      set.add(f.slice(0, 4));
+    }
+  });
+
+  const sorted = Array.from(set).sort().reverse();
+  sel.innerHTML = "";
+  sorted.forEach(val => {
+    const label = wrappedMode === "mensual" ? formatMonthLabel(val) : `Año ${val}`;
+    sel.insertAdjacentHTML("beforeend", `<option value="${val}">${label}</option>`);
+  });
+
+  if (sorted.includes(prevVal)) {
+    sel.value = prevVal;
+  }
+}
+
+function renderWrapped() {
+  const container = document.getElementById("wrappedContent");
+  const period = document.getElementById("wrappedPeriodSelect").value;
+  if (!period) return;
+
+  const movs = state.movimientos.filter(m => String(m.Fecha || "").startsWith(period));
+  const titleLabel = wrappedMode === "mensual" ? formatMonthLabel(period) : `Año ${period}`;
+
+  if (movs.length === 0) {
+    container.innerHTML = `
+      <section class="card">
+        <p class="helper-text" style="margin:0;">Aún no hay movimientos registrados en <strong>${titleLabel}</strong> para generar el cierre.</p>
+      </section>
+    `;
+    return;
+  }
+
+  let ingresos = 0;
+  let gastos = 0;
+  let ahorrado = 0;
+  let gastoMasAlto = null;
+
+  const porCategoria = {};
+  const porRubro = { Necesidad: 0, Deseo: 0, Objetivo: 0, Reserva: 0 };
+  const porPersona = {};
+
+  movs.forEach(m => {
+    const monto = Number(m.Monto) || 0;
+    const user = m.Usuario || "Josué";
+    if (!porPersona[user]) porPersona[user] = { ing: 0, gas: 0, aho: 0 };
+
+    if (m.Tipo === "Ingreso") {
+      ingresos += monto;
+      porPersona[user].ing += monto;
+    } else if (m.Tipo === "Ahorro") {
+      ahorrado += monto;
+      porPersona[user].aho += monto;
+      if (String(m.Objetivo).toLowerCase().includes("emergencia")) {
+        porRubro.Reserva += monto;
+      } else {
+        porRubro.Objetivo += monto;
+      }
+    } else if (m.Tipo === "Gasto") {
+      gastos += monto;
+      porPersona[user].gas += monto;
+
+      const cat = m.Categoria || "General";
+      porCategoria[cat] = (porCategoria[cat] || 0) + monto;
+
+      if (porRubro[m.Clasificacion] !== undefined) {
+        porRubro[m.Clasificacion] += monto;
+      }
+
+      if (!gastoMasAlto || monto > Number(gastoMasAlto.Monto)) {
+        gastoMasAlto = m;
+      }
+    }
+  });
+
+  const balanceNeto = ingresos - gastos - ahorrado;
+  const tasaAhorro = ingresos > 0 ? Math.round((ahorrado / ingresos) * 100) : 0;
+
+  // Top categorías ordenadas
+  const topCats = Object.entries(porCategoria).sort((a, b) => b[1] - a[1]);
+  const catsHtml = topCats.length
+    ? topCats.map(([cat, val]) => {
+        const pct = gastos > 0 ? Math.round((val / gastos) * 100) : 0;
+        return `
+          <div style="margin-bottom:10px;">
+            <div class="budget-item-head">
+              <span><strong>${cat}</strong> (${pct}%)</span>
+              <span>${fmtUSD(val)}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("")
+    : `<p class="helper-text">No hubo gastos en este período.</p>`;
+
+  // Distribución real del período
+  const rubrosHtml = Object.entries(porRubro).map(([rubro, val]) => {
+    const pctReal = ingresos > 0 ? Math.round((val / ingresos) * 100) : 0;
+    return `
+      <div class="list-row">
+        <span class="row-title">${rubro}</span>
+        <span><strong>${fmtUSD(val)}</strong> <small class="row-sub">(${pctReal}% de ingresos)</small></span>
+      </div>
+    `;
+  }).join("");
+
+  // Aporte por persona
+  const personasHtml = Object.entries(porPersona).map(([nombre, d]) => `
+    <div class="goal-card-item">
+      <div class="goal-top">
+        <strong>${nombre}</strong>
+        <span class="row-sub">Ahorró: <strong class="pos">${fmtUSD(d.aho)}</strong></span>
+      </div>
+      <div class="row-sub">Ingresos: <span class="pos">${fmtUSD(d.ing)}</span> • Gastos: <span class="neg">${fmtUSD(d.gas)}</span></div>
+    </div>
+  `).join("");
+
+  const maxExpenseText = gastoMasAlto
+    ? `${gastoMasAlto.Descripcion || gastoMasAlto.Categoria} (${fmtUSD(gastoMasAlto.Monto)} • ${gastoMasAlto.Usuario})`
+    : "Sin gastos";
+
+  container.innerHTML = `
+    <section class="card">
+      <div class="section-title">
+        <h3>Resumen de ${titleLabel}</h3>
+        <span class="badge">${movs.length} mov.</span>
+      </div>
+      <div class="wrap-kpi-grid">
+        <div class="wrap-kpi">
+          <span>Ingresos totales</span>
+          <strong class="pos">${fmtUSD(ingresos)}</strong>
+        </div>
+        <div class="wrap-kpi">
+          <span>Gastos totales</span>
+          <strong class="neg">${fmtUSD(gastos)}</strong>
+        </div>
+        <div class="wrap-kpi">
+          <span>Total ahorrado</span>
+          <strong class="info">${fmtUSD(ahorrado)} (${tasaAhorro}%)</strong>
+        </div>
+        <div class="wrap-kpi">
+          <span>Sobrante neto</span>
+          <strong class="${balanceNeto >= 0 ? "pos" : "neg"}">${fmtUSD(balanceNeto)}</strong>
+        </div>
+      </div>
+      <div class="highlight-box">
+        <span class="row-sub">🔥 Mayor gasto del período</span>
+        <div style="font-weight:700;margin-top:4px;">${maxExpenseText}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <h3>🏆 En qué gastaron más</h3>
+      </div>
+      ${catsHtml}
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <h3>📊 Distribución real del dinero</h3>
+      </div>
+      <div class="stack-list">${rubrosHtml}</div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">
+        <h3>👥 Balance por persona</h3>
+      </div>
+      <div class="stack-list">${personasHtml}</div>
+    </section>
+  `;
+}
+
+// --- MODALES Y FORMULARIOS ---
 function openModal(id) {
   document.getElementById(id).classList.remove("hidden");
 }
@@ -414,7 +631,7 @@ function closeModal(id) {
 
 function setMovementType(tipo) {
   document.getElementById("movTipo").value = tipo;
-  document.querySelectorAll(".seg-btn").forEach(b => {
+  document.querySelectorAll(".mov-type-btn").forEach(b => {
     b.classList.toggle("active", b.dataset.tipo === tipo);
   });
 
@@ -458,7 +675,6 @@ function initForms() {
     }
   });
 
-  // 1. Movimiento (Gasto o Ingreso)
   document.getElementById("formMovement").addEventListener("submit", async e => {
     e.preventDefault();
     const tipo = document.getElementById("movTipo").value;
@@ -495,7 +711,6 @@ function initForms() {
     }
   });
 
-  // 2. Compra Cashea (cada 13 días)
   document.getElementById("formCashea").addEventListener("submit", async e => {
     e.preventDefault();
     const ok = await postAction({
@@ -516,7 +731,6 @@ function initForms() {
     }
   });
 
-  // 3. Pago fijo mensual
   document.getElementById("formFixed").addEventListener("submit", async e => {
     e.preventDefault();
     const dia = Number(document.getElementById("fixedDia").value);
@@ -544,7 +758,6 @@ function initForms() {
     }
   });
 
-  // 4. Abonar directo a objetivo
   document.getElementById("formDepositGoal").addEventListener("submit", async e => {
     e.preventDefault();
     const goal = document.getElementById("depositGoalSelect").value;
@@ -567,7 +780,6 @@ function initForms() {
     }
   });
 
-  // 5. Crear nuevo objetivo
   document.getElementById("formNewGoal").addEventListener("submit", async e => {
     e.preventDefault();
     const ok = await postAction({
@@ -583,7 +795,6 @@ function initForms() {
     }
   });
 
-  // 6. Guardar porcentajes de presupuesto
   document.getElementById("budgetForm").addEventListener("submit", async e => {
     e.preventDefault();
     const items = [];
