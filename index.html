@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Finanzas Hogar USD</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Cabecera -->
+    <header class="topbar">
+      <div>
+        <span class="subtitle">Finanzas Compartidas</span>
+        <h1>Hogar USD</h1>
+      </div>
+      <div class="user-switch">
+        <button id="btnUser1" class="user-pill active" data-user="Josué">Josué</button>
+        <button id="btnUser2" class="user-pill" data-user="Esposa">Esposa</button>
+        <button id="btnEditPartner" class="icon-btn" title="Cambiar nombre">✎</button>
+      </div>
+    </header>
+
+    <!-- Pantalla de carga -->
+    <div id="loader" class="loader hidden">Sincronizando con Google Sheets...</div>
+
+    <!-- VISTA 1: INICIO -->
+    <main id="viewHome" class="view active">
+      <!-- Tarjeta de Balance -->
+      <section class="card balance-card">
+        <div class="balance-header">
+          <span>Balance disponible</span>
+          <button id="btnRefresh" class="refresh-btn" title="Actualizar">↻ Actualizar</button>
+        </div>
+        <div id="totalBalance" class="balance-amount">$0.00</div>
+        <div class="balance-metrics">
+          <div class="metric">
+            <span class="metric-label">Ingresos mes</span>
+            <span id="monthIncome" class="metric-val pos">$0.00</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Gastos mes</span>
+            <span id="monthExpense" class="metric-val neg">$0.00</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Ahorrado mes</span>
+            <span id="monthSaved" class="metric-val info">$0.00</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Botones de acción rápida -->
+      <section class="quick-grid">
+        <button class="action-btn primary" onclick="openModal('modalMovement')">
+          <span class="action-icon">＋</span>
+          <span>Movimiento</span>
+        </button>
+        <button class="action-btn" onclick="openModal('modalCashea')">
+          <span class="action-icon">💳</span>
+          <span>Compra Cashea</span>
+        </button>
+        <button class="action-btn" onclick="openModal('modalFixed')">
+          <span class="action-icon">📅</span>
+          <span>Pago fijo</span>
+        </button>
+        <button class="action-btn" onclick="openModal('modalDepositGoal')">
+          <span class="action-icon">🎯</span>
+          <span>Abonar meta</span>
+        </button>
+      </section>
+
+      <!-- Alertas de pagos próximos o vencidos -->
+      <section id="duePaymentsSection" class="card alert-card hidden">
+        <div class="section-title">
+          <h3>⚠️ Pagos próximos o vencidos</h3>
+        </div>
+        <div id="duePaymentsList" class="stack-list"></div>
+      </section>
+
+      <!-- Presupuesto mensual por porcentajes -->
+      <section class="card">
+        <div class="section-title">
+          <h3>Presupuesto del mes</h3>
+          <span id="budgetMonthLabel" class="badge">Mes actual</span>
+        </div>
+        <div id="budgetBars" class="budget-list"></div>
+      </section>
+
+      <!-- Últimos movimientos -->
+      <section class="card">
+        <div class="section-title">
+          <h3>Últimos movimientos</h3>
+          <button class="link-btn" onclick="switchView('viewHistory')">Ver todos</button>
+        </div>
+        <div id="recentMovements" class="stack-list"></div>
+      </section>
+    </main>
+
+    <!-- VISTA 2: METAS Y PRESUPUESTO -->
+    <main id="viewGoals" class="view">
+      <section class="card">
+        <div class="section-title">
+          <h3>Metas y Récord de Ahorro</h3>
+          <button class="small-btn" onclick="openModal('modalNewGoal')">＋ Nueva meta</button>
+        </div>
+        <div id="goalsList" class="stack-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <h3>Distribución de Presupuesto (%)</h3>
+          <span id="pctTotalBadge" class="badge">100%</span>
+        </div>
+        <p class="helper-text">Ajusta qué porcentaje de tus ingresos mensuales va a cada rubro (deben sumar 100%).</p>
+        <form id="budgetForm" class="stack-form">
+          <div id="budgetInputs"></div>
+          <button type="submit" class="submit-btn">Guardar porcentajes</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- VISTA 3: HISTORIAL Y PAGOS PROGRAMADOS -->
+    <main id="viewHistory" class="view">
+      <section class="card">
+        <div class="section-title">
+          <h3>Pagos programados y Cashea</h3>
+        </div>
+        <div id="allScheduledList" class="stack-list"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <h3>Historial completo</h3>
+        </div>
+        <div id="fullMovementsList" class="stack-list"></div>
+      </section>
+    </main>
+
+    <!-- Barra inferior de navegación -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-target="viewHome">
+        <span>🏠</span>
+        <small>Inicio</small>
+      </button>
+      <button class="nav-item" data-target="viewGoals">
+        <span>🎯</span>
+        <small>Metas y %</small>
+      </button>
+      <button class="nav-item" data-target="viewHistory">
+        <span>📋</span>
+        <small>Historial</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL 1: NUEVO MOVIMIENTO (GASTO / INGRESO) -->
+  <div id="modalMovement" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Registrar Movimiento</h3>
+        <button class="close-btn" onclick="closeModal('modalMovement')">✕</button>
+      </div>
+      <form id="formMovement" class="stack-form">
+        <div class="segmented">
+          <button type="button" class="seg-btn active" data-tipo="Gasto" onclick="setMovementType('Gasto')">Gasto</button>
+          <button type="button" class="seg-btn" data-tipo="Ingreso" onclick="setMovementType('Ingreso')">Ingreso</button>
+        </div>
+        <input type="hidden" id="movTipo" value="Gasto" />
+
+        <label>Monto en USD ($)</label>
+        <input type="number" id="movMonto" step="0.01" min="0.01" placeholder="0.00" required />
+
+        <div id="expenseFields">
+          <label>Clasificación</label>
+          <select id="movClasificacion">
+            <option value="Necesidad">Necesidad</option>
+            <option value="Deseo">Deseo</option>
+            <option value="Reserva">Usar Reserva (Fondo de Emergencia)</option>
+          </select>
+
+          <label>Categoría</label>
+          <select id="movCategoria">
+            <option value="Mercado">Mercado</option>
+            <option value="Vivienda">Vivienda</option>
+            <option value="Servicios">Servicios</option>
+            <option value="Transporte">Transporte</option>
+            <option value="Salud">Salud</option>
+            <option value="Salidas">Salidas</option>
+            <option value="Gustos">Gustos</option>
+            <option value="Emergencia">Emergencia</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+
+        <div id="incomeGoalBox" class="goal-prompt hidden">
+          <label>¿Abonar al objetivo?</label>
+          <select id="movGoalSelect" onchange="updateSuggestedGoalAmount()">
+            <option value="">No por ahora</option>
+          </select>
+          <div id="goalAmountWrapper" class="hidden" style="margin-top: 8px;">
+            <label>Monto a apartar en USD ($)</label>
+            <input type="number" id="movAbonoObjetivo" step="0.01" min="0" placeholder="0.00" />
+          </div>
+        </div>
+
+        <label>Descripción</label>
+        <input type="text" id="movDescripcion" placeholder="Ej. Supermercado, Quincena, Café..." required />
+
+        <button type="submit" class="submit-btn">Guardar movimiento</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: NUEVA COMPRA CASHEA -->
+  <div id="modalCashea" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Nueva compra Cashea (cada 13 días)</h3>
+        <button class="close-btn" onclick="closeModal('modalCashea')">✕</button>
+      </div>
+      <form id="formCashea" class="stack-form">
+        <label>Artículo o comercio</label>
+        <input type="text" id="casheaNombre" placeholder="Ej. Zapatos, Cauchos, Mercado..." required />
+
+        <label>Monto de cada cuota ($ USD)</label>
+        <input type="number" id="casheaMonto" step="0.01" min="0.01" placeholder="0.00" required />
+
+        <label>Fecha de la próxima cuota</label>
+        <input type="date" id="casheaFecha" required />
+
+        <label>Cantidad de cuotas restantes</label>
+        <input type="number" id="casheaCuotas" min="1" max="24" value="3" required />
+
+        <button type="submit" class="submit-btn">Programar cuotas Cashea</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: PROGRAMAR PAGO FIJO MENSUAL -->
+  <div id="modalFixed" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Programar Pago Fijo</h3>
+        <button class="close-btn" onclick="closeModal('modalFixed')">✕</button>
+      </div>
+      <form id="formFixed" class="stack-form">
+        <label>Nombre del pago</label>
+        <input type="text" id="fixedNombre" placeholder="Ej. Internet, Teléfono, Condominio..." required />
+
+        <label>Clasificación</label>
+        <select id="fixedClasificacion">
+          <option value="Necesidad">Necesidad</option>
+          <option value="Deseo">Deseo</option>
+        </select>
+
+        <label>Monto mensual ($ USD)</label>
+        <input type="number" id="fixedMonto" step="0.01" min="0.01" placeholder="0.00" required />
+
+        <label>Día de pago cada mes (1 al 31)</label>
+        <input type="number" id="fixedDia" min="1" max="31" value="1" required />
+
+        <button type="submit" class="submit-btn">Guardar pago fijo</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: ABONAR DIRECTO A OBJETIVO -->
+  <div id="modalDepositGoal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Abonar a Objetivo</h3>
+        <button class="close-btn" onclick="closeModal('modalDepositGoal')">✕</button>
+      </div>
+      <form id="formDepositGoal" class="stack-form">
+        <label>Selecciona el objetivo</label>
+        <select id="depositGoalSelect" required></select>
+
+        <label>Monto a abonar ($ USD)</label>
+        <input type="number" id="depositGoalMonto" step="0.01" min="0.01" placeholder="0.00" required />
+
+        <label>Nota (opcional)</label>
+        <input type="text" id="depositGoalNota" placeholder="Ej. Ahorro extra de la semana" />
+
+        <button type="submit" class="submit-btn">Confirmar abono</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: CREAR NUEVO OBJETIVO -->
+  <div id="modalNewGoal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Crear Nuevo Objetivo</h3>
+        <button class="close-btn" onclick="closeModal('modalNewGoal')">✕</button>
+      </div>
+      <form id="formNewGoal" class="stack-form">
+        <label>Nombre de la meta</label>
+        <input type="text" id="newGoalNombre" placeholder="Ej. Viaje, Laptop, Inicial..." required />
+
+        <label>Meta total en USD (pon 0 si es abierta)</label>
+        <input type="number" id="newGoalMeta" step="0.01" min="0" value="0" required />
+
+        <label>Monto inicial ya ahorrado ($ USD)</label>
+        <input type="number" id="newGoalInicial" step="0.01" min="0" value="0" required />
+
+        <label>% sugerido al recibir ingresos</label>
+        <input type="number" id="newGoalPct" min="0" max="100" value="10" required />
+
+        <button type="submit" class="submit-btn">Crear objetivo</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "Finanzas Hogar USD",
+  "short_name": "Finanzas USD",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2382/2382461.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
