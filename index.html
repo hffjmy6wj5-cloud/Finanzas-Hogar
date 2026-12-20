@@ -202,7 +202,7 @@
         <input type="hidden" id="movTipo" value="Gasto" />
 
         <label>Monto total en USD ($)</label>
-        <input type="number" id="movMonto" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="number" id="movMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
 
         <div id="expenseFields" class="stack-form">
           <label>Forma de pago</label>
@@ -222,11 +222,11 @@
 
             <div id="casheaInitialWrapper" class="hidden">
               <label>Monto de la inicial ($ USD)</label>
-              <input type="number" id="casheaInicialMonto" step="0.01" min="0" value="0" placeholder="0.00" />
+              <input type="number" id="casheaInicialMonto" inputmode="decimal" step="0.01" min="0" value="0" placeholder="0.00" />
             </div>
 
             <label>¿En cuántas cuotas? (cada 13 días)</label>
-            <input type="number" id="casheaCuotas" min="1" max="24" value="3" />
+            <input type="number" id="casheaCuotas" inputmode="numeric" min="1" max="24" value="3" />
 
             <label>Fecha de la primera cuota</label>
             <input type="date" id="casheaPrimeraFecha" />
@@ -263,7 +263,7 @@
           </select>
           <div id="goalAmountWrapper" class="hidden" style="margin-top: 8px;">
             <label>Monto a apartar en USD ($)</label>
-            <input type="number" id="movAbonoObjetivo" step="0.01" min="0" placeholder="0.00" />
+            <input type="number" id="movAbonoObjetivo" inputmode="decimal" step="0.01" min="0" placeholder="0.00" />
           </div>
         </div>
 
@@ -293,10 +293,10 @@
         </select>
 
         <label>Monto mensual ($ USD)</label>
-        <input type="number" id="fixedMonto" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="number" id="fixedMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
 
         <label>Día de pago cada mes (1 al 31)</label>
-        <input type="number" id="fixedDia" min="1" max="31" value="1" required />
+        <input type="number" id="fixedDia" inputmode="numeric" min="1" max="31" value="1" required />
 
         <button type="submit" class="submit-btn">Guardar pago fijo</button>
       </form>
@@ -315,7 +315,7 @@
         <select id="depositGoalSelect" required></select>
 
         <label>Monto a abonar ($ USD)</label>
-        <input type="number" id="depositGoalMonto" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="number" id="depositGoalMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
 
         <label>Nota (opcional)</label>
         <input type="text" id="depositGoalNota" placeholder="Ej. Ahorro extra de la semana" />
@@ -337,13 +337,13 @@
         <input type="text" id="newGoalNombre" placeholder="Ej. Viaje, Laptop, Inicial..." required />
 
         <label>Meta total en USD (pon 0 si es abierta)</label>
-        <input type="number" id="newGoalMeta" step="0.01" min="0" value="0" required />
+        <input type="number" id="newGoalMeta" inputmode="decimal" step="0.01" min="0" value="0" required />
 
         <label>Monto inicial ya ahorrado ($ USD)</label>
-        <input type="number" id="newGoalInicial" step="0.01" min="0" value="0" required />
+        <input type="number" id="newGoalInicial" inputmode="decimal" step="0.01" min="0" value="0" required />
 
         <label>% sugerido al recibir ingresos</label>
-        <input type="number" id="newGoalPct" min="0" max="100" value="10" required />
+        <input type="number" id="newGoalPct" inputmode="numeric" min="0" max="100" value="10" required />
 
         <button type="submit" class="submit-btn">Crear objetivo</button>
       </form>
