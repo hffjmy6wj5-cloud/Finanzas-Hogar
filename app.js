@@ -7,9 +7,11 @@ let state = {
   objetivos: []
 };
 
-let partnerName = localStorage.getItem("partnerName") || "Esposa";
+let partnerName = localStorage.getItem("partnerName") || "Vane 🤍";
 let activeUser = localStorage.getItem("activeUser") || "Josué";
 let wrappedMode = "mensual";
+let recentTab = "Gasto";
+let isActionBusy = false;
 
 function fmtUSD(num) {
   return "$" + (Number(num) || 0).toLocaleString("en-US", {
@@ -21,10 +23,58 @@ function fmtUSD(num) {
 document.addEventListener("DOMContentLoaded", () => {
   initUserSwitch();
   initNavigation();
+  initModalBackdropClose();
+  initSwipeRecent();
   initForms();
   setDefaultDates();
   loadData();
 });
+
+// 2. Cerrar modales al tocar fuera del cuadro
+function initModalBackdropClose() {
+  document.querySelectorAll(".modal").forEach(modal => {
+    modal.addEventListener("click", e => {
+      if (e.target === modal) {
+        closeModal(modal.id);
+      }
+    });
+  });
+}
+
+// 4. Swipe horizontal en Últimos Movimientos (Gastos <-> Ingresos)
+function initSwipeRecent() {
+  const card = document.getElementById("recentCard");
+  let startX = 0;
+  let startY = 0;
+
+  card.addEventListener("touchstart", e => {
+    startX = e.changedTouches[0].clientX;
+    startY = e.changedTouches[0].clientY;
+  }, { passive: true });
+
+  card.addEventListener("touchend", e => {
+    const endX = e.changedTouches[0].clientX;
+    const endY = e.changedTouches[0].clientY;
+    const diffX = endX - startX;
+    const diffY = endY - startY;
+
+    if (Math.abs(diffX) > 45 && Math.abs(diffX) > Math.abs(diffY)) {
+      if (diffX < 0) {
+        setRecentTab("Ingreso"); // Swipe derecha a izquierda -> Ingresos
+      } else {
+        setRecentTab("Gasto");   // Swipe izquierda a derecha -> Gastos
+      }
+    }
+  }, { passive: true });
+}
+
+function setRecentTab(tab) {
+  recentTab = tab;
+  document.querySelectorAll(".swipe-tab").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === tab);
+  });
+  renderMovements();
+}
 
 function initUserSwitch() {
   const btn1 = document.getElementById("btnUser1");
@@ -45,12 +95,14 @@ function initUserSwitch() {
     activeUser = "Josué";
     localStorage.setItem("activeUser", activeUser);
     updatePills();
+    checkInAppNotifications();
   });
 
   btn2.addEventListener("click", () => {
     activeUser = partnerName;
     localStorage.setItem("activeUser", activeUser);
     updatePills();
+    checkInAppNotifications();
   });
 
   document.getElementById("btnEditPartner").addEventListener("click", () => {
@@ -89,9 +141,10 @@ function switchView(viewId) {
 }
 
 function setDefaultDates() {
-  const today = new Date().toISOString().split("T")[0];
-  const casheaInput = document.getElementById("casheaFecha");
-  if (casheaInput) casheaInput.value = today;
+  const next13 = new Date();
+  next13.setDate(next13.getDate() + 13);
+  const casheaInput = document.getElementById("casheaPrimeraFecha");
+  if (casheaInput) casheaInput.value = next13.toISOString().split("T")[0];
 }
 
 async function loadData() {
@@ -106,6 +159,7 @@ async function loadData() {
       state.pagosProgramados = json.pagosProgramados || [];
       state.objetivos = json.objetivos || [];
       renderAll();
+      checkInAppNotifications();
     }
   } catch (err) {
     console.error("Error cargando datos:", err);
@@ -136,6 +190,57 @@ async function postAction(payload) {
     loader.classList.add("hidden");
   }
   return false;
+}
+
+// 5, 6 y 7. Notificaciones dentro de la app (movimientos de la pareja y vencimientos de mañana)
+function checkInAppNotifications() {
+  const banner = document.getElementById("notifBanner");
+  const list = document.getElementById("notifList");
+  const alerts = [];
+
+  // A. Revisar pagos que vencen mañana
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = tomorrow.toISOString().split("T")[0];
+
+  state.pagosProgramados.forEach(p => {
+    if (p.Estado === "Activo" && String(p.Proxima_Fecha) === tomorrowStr) {
+      alerts.push(`⏰ <strong>Mañana vence:</strong> ${p.Nombre} (${fmtUSD(p.Monto_Cuota)})`);
+    }
+  });
+
+  // B. Revisar movimientos recientes hechos por el OTRO usuario
+  const seenKey = "seenMovs_" + activeUser;
+  const seenList = JSON.parse(localStorage.getItem(seenKey) || "[]");
+
+  state.movimientos.slice(0, 10).forEach(m => {
+    const sig = `${m.Fecha}|${m.Usuario}|${m.Monto}|${m.Descripcion}`;
+    if (m.Usuario !== activeUser && !seenList.includes(sig) && (m.Tipo === "Gasto" || m.Tipo === "Ingreso")) {
+      const esJosue = String(m.Usuario).toLowerCase().includes("josu");
+      const rol = esJosue ? "Tu esposo" : "Tu esposa";
+      if (m.Tipo === "Ingreso") {
+        alerts.push(`🎉 <strong>${rol} coronó ${fmtUSD(m.Monto)}</strong>`);
+      } else {
+        alerts.push(`💸 <strong>${rol} gastó ${fmtUSD(m.Monto)}</strong> en ${m.Descripcion || m.Categoria}`);
+      }
+    }
+  });
+
+  if (alerts.length > 0) {
+    list.innerHTML = alerts.map(a => `<div>${a}</div>`).join("");
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+}
+
+function dismissNotifBanner() {
+  const seenKey = "seenMovs_" + activeUser;
+  const allSigs = state.movimientos.slice(0, 20).map(
+    m => `${m.Fecha}|${m.Usuario}|${m.Monto}|${m.Descripcion}`
+  );
+  localStorage.setItem(seenKey, JSON.stringify(allSigs));
+  document.getElementById("notifBanner").classList.add("hidden");
 }
 
 function renderAll() {
@@ -270,28 +375,69 @@ function renderDuePayments() {
       </div>
       <div class="row-right">
         <strong>${fmtUSD(p.Monto_Cuota)}</strong>
-        <button class="confirm-pay-btn" onclick="confirmScheduledPayment('${p.ID}')">Confirmar pago</button>
+        <button class="confirm-pay-btn" onclick="confirmScheduledPayment(this, '${p.ID}')">Confirmar pago</button>
       </div>
     `;
     list.appendChild(row);
   });
 }
 
-async function confirmScheduledPayment(id) {
+async function confirmScheduledPayment(btn, id) {
+  if (isActionBusy) return;
   if (!confirm(`¿Confirmar este pago como realizado por ${activeUser}?`)) return;
-  await postAction({
-    action: "confirm_payment",
-    ID: id,
-    Usuario: activeUser
-  });
+  isActionBusy = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Pagando...";
+  }
+  try {
+    await postAction({
+      action: "confirm_payment",
+      ID: id,
+      Usuario: activeUser
+    });
+  } finally {
+    isActionBusy = false;
+  }
 }
 
-async function deleteMovement(row, desc, monto) {
+async function deleteMovement(btn, row, desc, monto) {
+  if (isActionBusy) return;
   if (!confirm(`¿Eliminar "${desc}" (${fmtUSD(monto)})?`)) return;
-  await postAction({
-    action: "delete_movement",
-    row: row
-  });
+  isActionBusy = true;
+  if (btn) btn.disabled = true;
+  try {
+    await postAction({
+      action: "delete_movement",
+      row: row
+    });
+  } finally {
+    isActionBusy = false;
+  }
+}
+
+function renderMovementRow(m) {
+  const isIncome = m.Tipo === "Ingreso";
+  const isSave = m.Tipo === "Ahorro";
+  const sign = isIncome ? "+" : isSave ? "🎯 " : "-";
+  const cls = isIncome ? "pos" : isSave ? "info" : "neg";
+  const metaTag = m.Objetivo ? ` • ${m.Objetivo}` : "";
+  const catTag = m.Categoria ? ` (${m.Categoria})` : "";
+  const titulo = m.Descripcion || m.Categoria || "Movimiento";
+  const safeDesc = titulo.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+
+  return `
+    <div class="list-row">
+      <div class="row-main">
+        <span class="row-title">${titulo}</span>
+        <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
+      </div>
+      <div class="mov-right-group">
+        <strong class="${cls}">${sign}${fmtUSD(m.Monto)}</strong>
+        <button class="delete-row-btn" title="Borrar movimiento" onclick="deleteMovement(this, ${m._row}, '${safeDesc}', ${Number(m.Monto) || 0})">🗑️</button>
+      </div>
+    </div>
+  `;
 }
 
 function renderMovements() {
@@ -303,37 +449,20 @@ function renderMovements() {
   fullEl.innerHTML = "";
   schedEl.innerHTML = "";
 
-  if (state.movimientos.length === 0) {
-    recentEl.innerHTML = `<p class="helper-text">Aún no hay movimientos registrados.</p>`;
+  // Filtrado por pestaña deslizable (Gastos vs Ingresos) en Inicio
+  const filteredRecent = state.movimientos.filter(m => m.Tipo === recentTab).slice(0, 6);
+  if (filteredRecent.length === 0) {
+    recentEl.innerHTML = `<p class="helper-text" style="margin:4px 0;">Aún no hay ${recentTab === "Gasto" ? "gastos" : "ingresos"} registrados.</p>`;
+  } else {
+    filteredRecent.forEach(m => recentEl.insertAdjacentHTML("beforeend", renderMovementRow(m)));
   }
 
-  state.movimientos.forEach((m, idx) => {
-    const isIncome = m.Tipo === "Ingreso";
-    const isSave = m.Tipo === "Ahorro";
-    const sign = isIncome ? "+" : isSave ? "🎯 " : "-";
-    const cls = isIncome ? "pos" : isSave ? "info" : "neg";
-    const metaTag = m.Objetivo ? ` • ${m.Objetivo}` : "";
-    const catTag = m.Categoria ? ` (${m.Categoria})` : "";
-    const titulo = m.Descripcion || m.Categoria || "Movimiento";
-    const safeDesc = titulo.replace(/'/g, "\\'").replace(/"/g, "&quot;");
-
-    const html = `
-      <div class="list-row">
-        <div class="row-main">
-          <span class="row-title">${titulo}</span>
-          <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
-        </div>
-        <div class="mov-right-group">
-          <strong class="${cls}">${sign}${fmtUSD(m.Monto)}</strong>
-          <button class="delete-row-btn" title="Borrar movimiento" onclick="deleteMovement(${m._row}, '${safeDesc}', ${Number(m.Monto) || 0})">🗑️</button>
-        </div>
-      </div>
-    `;
-
-    if (idx < 6) recentEl.insertAdjacentHTML("beforeend", html);
-    fullEl.insertAdjacentHTML("beforeend", html);
+  // Historial completo
+  state.movimientos.forEach(m => {
+    fullEl.insertAdjacentHTML("beforeend", renderMovementRow(m));
   });
 
+  // Pagos programados activos
   const activos = state.pagosProgramados.filter(p => p.Estado === "Activo");
   if (activos.length === 0) {
     schedEl.innerHTML = `<p class="helper-text">No tienes pagos fijos ni cuotas Cashea activas.</p>`;
@@ -350,7 +479,7 @@ function renderMovements() {
           </div>
           <div class="row-right">
             <strong>${fmtUSD(p.Monto_Cuota)}</strong>
-            <button class="confirm-pay-btn" onclick="confirmScheduledPayment('${p.ID}')">Pagar</button>
+            <button class="confirm-pay-btn" onclick="confirmScheduledPayment(this, '${p.ID}')">Pagar</button>
           </div>
         </div>
       `);
@@ -522,7 +651,6 @@ function renderWrapped() {
   const balanceNeto = ingresos - gastos - ahorrado;
   const tasaAhorro = ingresos > 0 ? Math.round((ahorrado / ingresos) * 100) : 0;
 
-  // Top categorías ordenadas
   const topCats = Object.entries(porCategoria).sort((a, b) => b[1] - a[1]);
   const catsHtml = topCats.length
     ? topCats.map(([cat, val]) => {
@@ -541,7 +669,6 @@ function renderWrapped() {
       }).join("")
     : `<p class="helper-text">No hubo gastos en este período.</p>`;
 
-  // Distribución real del período
   const rubrosHtml = Object.entries(porRubro).map(([rubro, val]) => {
     const pctReal = ingresos > 0 ? Math.round((val / ingresos) * 100) : 0;
     return `
@@ -552,7 +679,6 @@ function renderWrapped() {
     `;
   }).join("");
 
-  // Aporte por persona
   const personasHtml = Object.entries(porPersona).map(([nombre, d]) => `
     <div class="goal-card-item">
       <div class="goal-top">
@@ -620,7 +746,7 @@ function renderWrapped() {
   `;
 }
 
-// --- MODALES Y FORMULARIOS ---
+// --- MODALES, CASHEA EN GASTO Y BLOQUEO ANTI-DUPLICADOS ---
 function openModal(id) {
   document.getElementById(id).classList.remove("hidden");
 }
@@ -648,6 +774,49 @@ function setMovementType(tipo) {
   }
 }
 
+function setPaymentMode(mode) {
+  document.getElementById("movFormaPago").value = mode;
+  document.querySelectorAll(".pay-mode-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.pay === mode);
+  });
+  const casheaBox = document.getElementById("casheaSubBox");
+  if (mode === "Cashea") {
+    casheaBox.classList.remove("hidden");
+    updateCasheaPreview();
+  } else {
+    casheaBox.classList.add("hidden");
+  }
+}
+
+function toggleCasheaInitial() {
+  const hasInit = document.getElementById("casheaHasInitial").value === "si";
+  const wrap = document.getElementById("casheaInitialWrapper");
+  const initInput = document.getElementById("casheaInicialMonto");
+  if (hasInit) {
+    wrap.classList.remove("hidden");
+  } else {
+    wrap.classList.add("hidden");
+    initInput.value = 0;
+  }
+  updateCasheaPreview();
+}
+
+function updateCasheaPreview() {
+  const total = Number(document.getElementById("movMonto").value) || 0;
+  const hasInit = document.getElementById("casheaHasInitial").value === "si";
+  const inicial = hasInit ? (Number(document.getElementById("casheaInicialMonto").value) || 0) : 0;
+  const cuotas = Math.max(1, Number(document.getElementById("casheaCuotas").value) || 1);
+  const restante = Math.max(0, total - inicial);
+  const porCuota = restante / cuotas;
+
+  const preview = document.getElementById("casheaCalcPreview");
+  if (inicial > 0) {
+    preview.textContent = `Inicial hoy: ${fmtUSD(inicial)} • ${cuotas} cuotas de ${fmtUSD(porCuota)} c/13 días`;
+  } else {
+    preview.textContent = `Sin inicial • ${cuotas} cuotas de ${fmtUSD(porCuota)} c/13 días`;
+  }
+}
+
 function updateSuggestedGoalAmount() {
   const sel = document.getElementById("movGoalSelect");
   const wrapper = document.getElementById("goalAmountWrapper");
@@ -668,151 +837,229 @@ function updateSuggestedGoalAmount() {
   }
 }
 
+// Helper que bloquea el botón de enviar hasta que termine de guardar
+async function runFormWithLock(form, asyncWork) {
+  if (isActionBusy) return;
+  const btn = form.querySelector('button[type="submit"]');
+  const origText = btn ? btn.textContent : "";
+  isActionBusy = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Guardando...";
+  }
+  try {
+    await asyncWork();
+  } finally {
+    isActionBusy = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+}
+
 function initForms() {
   document.getElementById("movMonto").addEventListener("input", () => {
     if (document.getElementById("movTipo").value === "Ingreso") {
       updateSuggestedGoalAmount();
+    } else if (document.getElementById("movFormaPago").value === "Cashea") {
+      updateCasheaPreview();
     }
   });
 
+  document.getElementById("casheaInicialMonto").addEventListener("input", updateCasheaPreview);
+  document.getElementById("casheaCuotas").addEventListener("input", updateCasheaPreview);
+
+  // 1. Movimiento (Gasto Contado, Gasto Cashea o Ingreso)
   document.getElementById("formMovement").addEventListener("submit", async e => {
     e.preventDefault();
-    const tipo = document.getElementById("movTipo").value;
-    const monto = Number(document.getElementById("movMonto").value);
-    const desc = document.getElementById("movDescripcion").value.trim();
+    const form = e.target;
+    await runFormWithLock(form, async () => {
+      const tipo = document.getElementById("movTipo").value;
+      const monto = Number(document.getElementById("movMonto").value);
+      const desc = document.getElementById("movDescripcion").value.trim();
 
-    let payload = {
-      action: "add_movement",
-      Usuario: activeUser,
-      Tipo: tipo,
-      Monto: monto,
-      Descripcion: desc
-    };
+      if (tipo === "Gasto") {
+        const formaPago = document.getElementById("movFormaPago").value;
+        const clasif = document.getElementById("movClasificacion").value;
+        const cat = document.getElementById("movCategoria").value;
 
-    if (tipo === "Gasto") {
-      const clasif = document.getElementById("movClasificacion").value;
-      payload.Clasificacion = clasif;
-      payload.Categoria = document.getElementById("movCategoria").value;
-      payload.Objetivo = clasif === "Reserva" ? "Fondo de Emergencia" : "";
-    } else {
-      const goal = document.getElementById("movGoalSelect").value;
-      const abono = Number(document.getElementById("movAbonoObjetivo").value) || 0;
-      payload.Clasificacion = "Ingreso";
-      payload.Categoria = "Ingreso";
-      payload.Objetivo = goal;
-      payload.Abono_Objetivo = goal ? abono : 0;
-    }
+        if (formaPago === "Cashea") {
+          const hasInit = document.getElementById("casheaHasInitial").value === "si";
+          const inicial = hasInit ? (Number(document.getElementById("casheaInicialMonto").value) || 0) : 0;
+          const cuotas = Math.max(1, Number(document.getElementById("casheaCuotas").value) || 1);
+          const primeraFecha = document.getElementById("casheaPrimeraFecha").value;
 
-    const ok = await postAction(payload);
-    if (ok) {
-      e.target.reset();
-      setMovementType("Gasto");
-      closeModal("modalMovement");
-    }
-  });
+          if (inicial >= monto) {
+            alert("La inicial no puede ser mayor o igual al monto total.");
+            return;
+          }
+          if (!primeraFecha) {
+            alert("Selecciona la fecha de la primera cuota.");
+            return;
+          }
 
-  document.getElementById("formCashea").addEventListener("submit", async e => {
-    e.preventDefault();
-    const ok = await postAction({
-      action: "add_scheduled",
-      Nombre: "Cashea - " + document.getElementById("casheaNombre").value.trim(),
-      Clasificacion: "Deseo",
-      Categoria: "Cashea",
-      Monto_Cuota: Number(document.getElementById("casheaMonto").value),
-      Frecuencia: "Cada_X_Dias",
-      Valor_Frecuencia: 13,
-      Proxima_Fecha: document.getElementById("casheaFecha").value,
-      Cuotas_Restantes: Number(document.getElementById("casheaCuotas").value)
+          const ok = await postAction({
+            action: "add_cashea_expense",
+            Usuario: activeUser,
+            Clasificacion: clasif,
+            Categoria: cat,
+            Descripcion: desc,
+            Monto_Total: monto,
+            Inicial: inicial,
+            Cuotas: cuotas,
+            Primera_Fecha: primeraFecha
+          });
+
+          if (ok) {
+            form.reset();
+            setMovementType("Gasto");
+            setPaymentMode("Contado");
+            toggleCasheaInitial();
+            setDefaultDates();
+            closeModal("modalMovement");
+          }
+          return;
+        }
+
+        // Gasto de Contado
+        const ok = await postAction({
+          action: "add_movement",
+          Usuario: activeUser,
+          Tipo: "Gasto",
+          Clasificacion: clasif,
+          Categoria: cat,
+          Descripcion: desc,
+          Monto: monto,
+          Objetivo: clasif === "Reserva" ? "Fondo de Emergencia" : ""
+        });
+        if (ok) {
+          form.reset();
+          setMovementType("Gasto");
+          closeModal("modalMovement");
+        }
+      } else {
+        // Ingreso
+        const goal = document.getElementById("movGoalSelect").value;
+        const abono = Number(document.getElementById("movAbonoObjetivo").value) || 0;
+        const ok = await postAction({
+          action: "add_movement",
+          Usuario: activeUser,
+          Tipo: "Ingreso",
+          Clasificacion: "Ingreso",
+          Categoria: "Ingreso",
+          Descripcion: desc,
+          Monto: monto,
+          Objetivo: goal,
+          Abono_Objetivo: goal ? abono : 0
+        });
+        if (ok) {
+          form.reset();
+          setMovementType("Gasto");
+          closeModal("modalMovement");
+        }
+      }
     });
-    if (ok) {
-      e.target.reset();
-      setDefaultDates();
-      closeModal("modalCashea");
-    }
   });
 
+  // 2. Pago fijo mensual
   document.getElementById("formFixed").addEventListener("submit", async e => {
     e.preventDefault();
-    const dia = Number(document.getElementById("fixedDia").value);
-    const now = new Date();
-    let next = new Date(now.getFullYear(), now.getMonth(), dia);
-    if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
-      next.setMonth(next.getMonth() + 1);
-    }
-    const nextStr = next.toISOString().split("T")[0];
+    const form = e.target;
+    await runFormWithLock(form, async () => {
+      const dia = Number(document.getElementById("fixedDia").value);
+      const now = new Date();
+      let next = new Date(now.getFullYear(), now.getMonth(), dia);
+      if (next < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
+        next.setMonth(next.getMonth() + 1);
+      }
+      const nextStr = next.toISOString().split("T")[0];
 
-    const ok = await postAction({
-      action: "add_scheduled",
-      Nombre: document.getElementById("fixedNombre").value.trim(),
-      Clasificacion: document.getElementById("fixedClasificacion").value,
-      Categoria: "Servicios",
-      Monto_Cuota: Number(document.getElementById("fixedMonto").value),
-      Frecuencia: "Mensual",
-      Valor_Frecuencia: dia,
-      Proxima_Fecha: nextStr,
-      Cuotas_Restantes: ""
+      const ok = await postAction({
+        action: "add_scheduled",
+        Nombre: document.getElementById("fixedNombre").value.trim(),
+        Clasificacion: document.getElementById("fixedClasificacion").value,
+        Categoria: "Servicios",
+        Monto_Cuota: Number(document.getElementById("fixedMonto").value),
+        Frecuencia: "Mensual",
+        Valor_Frecuencia: dia,
+        Proxima_Fecha: nextStr,
+        Cuotas_Restantes: ""
+      });
+      if (ok) {
+        form.reset();
+        closeModal("modalFixed");
+      }
     });
-    if (ok) {
-      e.target.reset();
-      closeModal("modalFixed");
-    }
   });
 
+  // 3. Abonar directo a objetivo
   document.getElementById("formDepositGoal").addEventListener("submit", async e => {
     e.preventDefault();
-    const goal = document.getElementById("depositGoalSelect").value;
-    const monto = Number(document.getElementById("depositGoalMonto").value);
-    const nota = document.getElementById("depositGoalNota").value.trim();
+    const form = e.target;
+    await runFormWithLock(form, async () => {
+      const goal = document.getElementById("depositGoalSelect").value;
+      const monto = Number(document.getElementById("depositGoalMonto").value);
+      const nota = document.getElementById("depositGoalNota").value.trim();
 
-    const ok = await postAction({
-      action: "add_movement",
-      Usuario: activeUser,
-      Tipo: "Ahorro",
-      Clasificacion: "Objetivo",
-      Categoria: "Meta",
-      Descripcion: nota || `Abono a ${goal}`,
-      Monto: monto,
-      Objetivo: goal
+      const ok = await postAction({
+        action: "add_movement",
+        Usuario: activeUser,
+        Tipo: "Ahorro",
+        Clasificacion: "Objetivo",
+        Categoria: "Meta",
+        Descripcion: nota || `Abono a ${goal}`,
+        Monto: monto,
+        Objetivo: goal
+      });
+      if (ok) {
+        form.reset();
+        closeModal("modalDepositGoal");
+      }
     });
-    if (ok) {
-      e.target.reset();
-      closeModal("modalDepositGoal");
-    }
   });
 
+  // 4. Crear nuevo objetivo
   document.getElementById("formNewGoal").addEventListener("submit", async e => {
     e.preventDefault();
-    const ok = await postAction({
-      action: "add_goal",
-      Objetivo: document.getElementById("newGoalNombre").value.trim(),
-      Meta_USD: Number(document.getElementById("newGoalMeta").value),
-      Ahorrado_USD: Number(document.getElementById("newGoalInicial").value),
-      Porcentaje_Auto: Number(document.getElementById("newGoalPct").value)
+    const form = e.target;
+    await runFormWithLock(form, async () => {
+      const ok = await postAction({
+        action: "add_goal",
+        Objetivo: document.getElementById("newGoalNombre").value.trim(),
+        Meta_USD: Number(document.getElementById("newGoalMeta").value),
+        Ahorrado_USD: Number(document.getElementById("newGoalInicial").value),
+        Porcentaje_Auto: Number(document.getElementById("newGoalPct").value)
+      });
+      if (ok) {
+        form.reset();
+        closeModal("modalNewGoal");
+      }
     });
-    if (ok) {
-      e.target.reset();
-      closeModal("modalNewGoal");
-    }
   });
 
+  // 5. Guardar porcentajes de presupuesto
   document.getElementById("budgetForm").addEventListener("submit", async e => {
     e.preventDefault();
-    const items = [];
-    let suma = 0;
-    document.querySelectorAll(".pct-input").forEach(inp => {
-      const val = Number(inp.value) || 0;
-      suma += val;
-      items.push({ Rubro: inp.dataset.rubro, Porcentaje: val });
-    });
+    const form = e.target;
+    await runFormWithLock(form, async () => {
+      const items = [];
+      let suma = 0;
+      document.querySelectorAll(".pct-input").forEach(inp => {
+        const val = Number(inp.value) || 0;
+        suma += val;
+        items.push({ Rubro: inp.dataset.rubro, Porcentaje: val });
+      });
 
-    if (suma !== 100) {
-      alert(`Los porcentajes suman ${suma}%. Deben sumar exactamente 100%.`);
-      return;
-    }
+      if (suma !== 100) {
+        alert(`Los porcentajes suman ${suma}%. Deben sumar exactamente 100%.`);
+        return;
+      }
 
-    await postAction({
-      action: "update_budget",
-      items
+      await postAction({
+        action: "update_budget",
+        items
+      });
     });
   });
 }

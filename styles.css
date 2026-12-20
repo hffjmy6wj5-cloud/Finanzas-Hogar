@@ -101,6 +101,38 @@ body {
   margin-bottom: 12px;
 }
 
+/* Banner de notificaciones */
+.notif-banner {
+  background: linear-gradient(135deg, #4f0303, #33353d);
+  border: 1px solid var(--primary);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.notif-close {
+  align-self: flex-end;
+  background: var(--primary);
+  color: var(--primary-text);
+  border: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
 .hidden {
   display: none !important;
 }
@@ -195,10 +227,15 @@ body {
   padding: 12px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.action-btn.full-span {
+  grid-column: span 2;
 }
 
 .action-btn.primary {
@@ -247,6 +284,45 @@ body {
   padding: 4px 10px;
   border-radius: 8px;
   cursor: pointer;
+}
+
+/* Pestañas swipe en Últimos Movimientos */
+.swipe-card {
+  touch-action: pan-y;
+}
+
+.swipe-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--card-alt);
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+
+.swipe-tab {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.swipe-tab.active {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.swipe-hint {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+  opacity: 0.75;
 }
 
 .budget-list {
@@ -562,6 +638,17 @@ body {
   border-radius: 12px;
 }
 
+.cashea-preview {
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+}
+
 .submit-btn {
   margin-top: 8px;
   background: var(--primary);
@@ -572,6 +659,13 @@ body {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.submit-btn:disabled,
+.confirm-pay-btn:disabled,
+.delete-row-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .budget-edit-row {
