@@ -12,16 +12,18 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Cabecera -->
+    <!-- Cabecera con usuario fijo del dispositivo -->
     <header class="topbar">
       <div>
         <span class="subtitle">Finanzas Compartidas</span>
         <h1>Hogar USD</h1>
       </div>
-      <div class="user-switch">
-        <button id="btnUser1" class="user-pill active" data-user="Josué">Josué</button>
-        <button id="btnUser2" class="user-pill" data-user="Vane 🤍">Vane 🤍</button>
-        <button id="btnEditPartner" class="icon-btn" title="Cambiar nombre">✎</button>
+      <div class="device-user-bar">
+        <button id="btnTestPush" class="icon-pill-btn" title="Probar notificación en ntfy" onclick="sendTestPush()">🔔</button>
+        <div class="device-badge" onclick="openUserSetupModal()" title="Toca para cambiar usuario de este teléfono">
+          <span id="currentDeviceUserLabel">👤 Josué</span>
+          <small>⇄</small>
+        </div>
       </div>
     </header>
 
@@ -43,7 +45,7 @@
           <button id="btnRefresh" class="refresh-btn" title="Actualizar">↻ Actualizar</button>
         </div>
         <div id="totalBalance" class="balance-amount">$0.00</div>
-        <div class="balance-metrics">
+        <div class="balance-metrics-4">
           <div class="metric">
             <span class="metric-label">Ingresos mes</span>
             <span id="monthIncome" class="metric-val pos">$0.00</span>
@@ -56,14 +58,18 @@
             <span class="metric-label">Ahorrado mes</span>
             <span id="monthSaved" class="metric-val info">$0.00</span>
           </div>
+          <div class="metric">
+            <span class="metric-label">En crédito</span>
+            <span id="totalCredit" class="metric-val warn">$0.00</span>
+          </div>
         </div>
       </section>
 
       <!-- Botones de acción rápida -->
       <section class="quick-grid">
-        <button class="action-btn primary full-span" onclick="openModal('modalMovement')">
+        <button class="action-btn primary full-span" onclick="openMovementModal()">
           <span class="action-icon">＋</span>
-          <span>Registrar Movimiento</span>
+          <span id="btnMainMovLabel">Registrar Gasto</span>
         </button>
         <button class="action-btn" onclick="openModal('modalFixed')">
           <span class="action-icon">📅</span>
@@ -187,11 +193,23 @@
     </nav>
   </div>
 
+  <!-- MODAL DE SELECCIÓN DE USUARIO DEL IPHONE -->
+  <div id="modalUserSetup" class="modal hidden">
+    <div class="modal-box" style="text-align: center;">
+      <h3 style="margin-bottom: 8px;">¿De quién es este iPhone?</h3>
+      <p class="helper-text">Este teléfono quedará vinculado automáticamente a tu usuario para que tus registros y notificaciones salgan a tu nombre.</p>
+      <div class="segmented" style="margin-top: 12px;">
+        <button type="button" class="submit-btn" style="margin:0;" onclick="selectDeviceUser('Josué')">Soy Josué</button>
+        <button type="button" class="submit-btn" style="margin:0;" onclick="selectDeviceUser('Vane 🤍')">Soy Vane 🤍</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 1: NUEVO MOVIMIENTO (GASTO CONTADO / CASHEA / INGRESO) -->
   <div id="modalMovement" class="modal hidden">
     <div class="modal-box">
       <div class="modal-header">
-        <h3>Registrar Movimiento</h3>
+        <h3 id="modalMovTitle">Registrar Gasto</h3>
         <button class="close-btn" onclick="closeModal('modalMovement')">✕</button>
       </div>
       <form id="formMovement" class="stack-form">
@@ -202,7 +220,7 @@
         <input type="hidden" id="movTipo" value="Gasto" />
 
         <label>Monto total en USD ($)</label>
-        <input type="number" id="movMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="text" id="movMonto" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
 
         <div id="expenseFields" class="stack-form">
           <label>Forma de pago</label>
@@ -222,16 +240,16 @@
 
             <div id="casheaInitialWrapper" class="hidden">
               <label>Monto de la inicial ($ USD)</label>
-              <input type="number" id="casheaInicialMonto" inputmode="decimal" step="0.01" min="0" value="0" placeholder="0.00" />
+              <input type="text" id="casheaInicialMonto" inputmode="decimal" autocomplete="off" value="0" placeholder="0,00" />
             </div>
 
-            <label>¿En cuántas cuotas? (cada 13 días)</label>
-            <input type="number" id="casheaCuotas" inputmode="numeric" min="1" max="24" value="3" />
+            <label>¿En cuántas cuotas? (cada 14 días)</label>
+            <input type="text" id="casheaCuotas" inputmode="numeric" value="3" />
 
             <label>Fecha de la primera cuota</label>
             <input type="date" id="casheaPrimeraFecha" />
 
-            <div id="casheaCalcPreview" class="cashea-preview">Cuotas de $0.00 cada 13 días</div>
+            <div id="casheaCalcPreview" class="cashea-preview">Cuotas de $0.00 cada 14 días</div>
           </div>
 
           <label>Clasificación</label>
@@ -248,11 +266,14 @@
             <option value="Servicios">Servicios</option>
             <option value="Vehículo">Vehículo</option>
             <option value="Mascotas">Mascotas</option>
+            <option value="Cuidado personal">Cuidado personal</option>
+            <option value="Ropa">Ropa</option>
+            <option value="Padres">Padres</option>
             <option value="Salud">Salud</option>
             <option value="Salidas">Salidas</option>
             <option value="Gustos">Gustos</option>
             <option value="Emergencia">Emergencia</option>
-            <option value="General">General</option>
+            <option value="Otro...">Otro...</option>
           </select>
         </div>
 
@@ -263,7 +284,7 @@
           </select>
           <div id="goalAmountWrapper" class="hidden" style="margin-top: 8px;">
             <label>Monto a apartar en USD ($)</label>
-            <input type="number" id="movAbonoObjetivo" inputmode="decimal" step="0.01" min="0" placeholder="0.00" />
+            <input type="text" id="movAbonoObjetivo" inputmode="decimal" autocomplete="off" placeholder="0,00" />
           </div>
         </div>
 
@@ -293,10 +314,10 @@
         </select>
 
         <label>Monto mensual ($ USD)</label>
-        <input type="number" id="fixedMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="text" id="fixedMonto" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
 
         <label>Día de pago cada mes (1 al 31)</label>
-        <input type="number" id="fixedDia" inputmode="numeric" min="1" max="31" value="1" required />
+        <input type="text" id="fixedDia" inputmode="numeric" value="1" required />
 
         <button type="submit" class="submit-btn">Guardar pago fijo</button>
       </form>
@@ -315,7 +336,7 @@
         <select id="depositGoalSelect" required></select>
 
         <label>Monto a abonar ($ USD)</label>
-        <input type="number" id="depositGoalMonto" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" required />
+        <input type="text" id="depositGoalMonto" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
 
         <label>Nota (opcional)</label>
         <input type="text" id="depositGoalNota" placeholder="Ej. Ahorro extra de la semana" />
@@ -337,13 +358,13 @@
         <input type="text" id="newGoalNombre" placeholder="Ej. Viaje, Laptop, Inicial..." required />
 
         <label>Meta total en USD (pon 0 si es abierta)</label>
-        <input type="number" id="newGoalMeta" inputmode="decimal" step="0.01" min="0" value="0" required />
+        <input type="text" id="newGoalMeta" inputmode="decimal" autocomplete="off" value="0" required />
 
         <label>Monto inicial ya ahorrado ($ USD)</label>
-        <input type="number" id="newGoalInicial" inputmode="decimal" step="0.01" min="0" value="0" required />
+        <input type="text" id="newGoalInicial" inputmode="decimal" autocomplete="off" value="0" required />
 
         <label>% sugerido al recibir ingresos</label>
-        <input type="number" id="newGoalPct" inputmode="numeric" min="0" max="100" value="10" required />
+        <input type="text" id="newGoalPct" inputmode="numeric" value="10" required />
 
         <button type="submit" class="submit-btn">Crear objetivo</button>
       </form>

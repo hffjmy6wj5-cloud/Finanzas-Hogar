@@ -55,20 +55,28 @@ body {
   font-weight: 700;
 }
 
-.user-switch {
+.device-user-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-pill-btn {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.device-badge {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--card);
-  padding: 4px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-}
-
-.user-pill {
-  background: transparent;
-  color: var(--muted);
-  border: none;
+  background: var(--primary);
+  color: var(--primary-text);
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 13px;
@@ -76,18 +84,9 @@ body {
   cursor: pointer;
 }
 
-.user-pill.active {
-  background: var(--primary);
-  color: var(--primary-text);
-}
-
-.icon-btn {
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  padding: 4px 8px;
-  font-size: 14px;
-  cursor: pointer;
+.device-badge small {
+  opacity: 0.75;
+  font-size: 12px;
 }
 
 .loader {
@@ -184,10 +183,10 @@ body {
   color: #ffffff;
 }
 
-.balance-metrics {
+.balance-metrics-4 {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
@@ -203,7 +202,7 @@ body {
 }
 
 .metric-val {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   margin-top: 2px;
 }
@@ -211,6 +210,7 @@ body {
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
 .info { color: var(--info); }
+.warn { color: var(--warn); }
 
 .quick-grid {
   display: grid;
@@ -376,6 +376,50 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.04);
   border-radius: 12px;
   gap: 10px;
+}
+
+/* Menú desplegable de cuotas Cashea */
+.sched-details {
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.sched-details summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  cursor: pointer;
+  gap: 10px;
+}
+
+.sched-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.installments-dropdown {
+  border-top: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.18);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inst-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.inst-line:last-child {
+  border-bottom: none;
 }
 
 .row-main {
