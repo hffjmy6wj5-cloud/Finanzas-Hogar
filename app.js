@@ -12,7 +12,6 @@ let wrappedMode = "mensual";
 let recentTab = "Gasto";
 let isActionBusy = false;
 
-// 1. Convierte comas (,) y puntos (.) del teclado decimal de iPhone en número válido
 function parseDecimal(val) {
   if (typeof val === "number") return isNaN(val) ? 0 : val;
   const cleaned = String(val || "")
@@ -30,7 +29,6 @@ function fmtUSD(num) {
   });
 }
 
-// Suma días exactos a una fecha YYYY-MM-DD sin errores de zona horaria
 function addDaysToYMD(ymdStr, daysToAdd) {
   const clean = String(ymdStr || "").slice(0, 10);
   if (!clean) return "";
@@ -53,7 +51,6 @@ document.addEventListener("DOMContentLoaded", () => {
   loadData();
 });
 
-// 3. Usuario fijo por iPhone
 function initDeviceUser() {
   if (!activeUser) {
     openModal("modalUserSetup");
@@ -79,7 +76,6 @@ function updateDeviceUserBadge() {
   if (lbl) lbl.textContent = "👤 " + (activeUser || "Josué");
 }
 
-// Permite escribir solo dígitos, coma o punto en campos de dinero
 function initDecimalInputs() {
   document.querySelectorAll('input[inputmode="decimal"]').forEach(inp => {
     inp.addEventListener("input", () => {
@@ -88,7 +84,6 @@ function initDecimalInputs() {
   });
 }
 
-// Cerrar modales al tocar fuera del cuadro (excepto selección inicial obligatoria)
 function initModalBackdropClose() {
   document.querySelectorAll(".modal").forEach(modal => {
     modal.addEventListener("click", e => {
@@ -127,7 +122,6 @@ function initSwipeRecent() {
   }, { passive: true });
 }
 
-// 8. Al cambiar entre Gastos e Ingresos, actualiza también el botón principal
 function setRecentTab(tab) {
   recentTab = tab;
   document.querySelectorAll(".swipe-tab").forEach(b => {
@@ -330,7 +324,6 @@ function renderSummaryAndBudget() {
     }
   });
 
-  // 6 y 9. Sumatoria "En crédito": solo cuotas pendientes de Cashea (excluye gastos fijos mensuales)
   let totalEnCredito = 0;
   state.pagosProgramados.forEach(p => {
     const esCashea = p.Categoria === "Cashea" || (p.Cuotas_Restantes !== "" && p.Cuotas_Restantes != null);
@@ -414,30 +407,48 @@ function renderDuePayments() {
       </div>
       <div class="row-right">
         <strong>${fmtUSD(p.Monto_Cuota)}</strong>
-        <button class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}')">Confirmar pago</button>
+        <button class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}', false)">Confirmar pago</button>
       </div>
     `;
     list.appendChild(row);
   });
 }
 
-async function confirmScheduledPayment(ev, btn, id) {
+async function confirmScheduledPayment(ev, btn, id, esAdelanto = false) {
   if (ev) {
     ev.preventDefault();
     ev.stopPropagation();
   }
   if (isActionBusy) return;
-  if (!confirm(`¿Confirmar este pago como realizado por ${activeUser}?`)) return;
+  const msg = esAdelanto
+    ? `¿Adelantar el pago de esta cuota como realizado por ${activeUser}?`
+    : `¿Confirmar este pago como realizado por ${activeUser}?`;
+  if (!confirm(msg)) return;
   isActionBusy = true;
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "Pagando...";
+    btn.textContent = "Procesando...";
   }
   try {
     await postAction({
       action: "confirm_payment",
       ID: id,
-      Usuario: activeUser
+      Usuario: activeUser,
+      esAdelanto: esAdelanto
+    });
+  } finally {
+    isActionBusy = false;
+  }
+}
+
+async function deleteScheduledItem(id, nombre) {
+  if (isActionBusy) return;
+  if (!confirm(`¿Eliminar "${nombre}" y todas sus cuotas pendientes por completo?`)) return;
+  isActionBusy = true;
+  try {
+    await postAction({
+      action: "delete_scheduled",
+      ID: id
     });
   } finally {
     isActionBusy = false;
@@ -459,7 +470,28 @@ async function deleteMovement(btn, row, desc, monto) {
   }
 }
 
-function renderMovementRow(m) {
+function renderRecentRow(m) {
+  const isIncome = m.Tipo === "Ingreso";
+  const isSave = m.Tipo === "Ahorro";
+  const sign = isIncome ? "+" : isSave ? "🎯 " : "-";
+  const cls = isIncome ? "pos" : isSave ? "info" : "neg";
+  const metaTag = m.Objetivo ? ` • ${m.Objetivo}` : "";
+  const catTag = m.Categoria ? ` (${m.Categoria})` : "";
+  const titulo = m.Descripcion || m.Categoria || "Movimiento";
+
+  return `
+    <div class="list-row">
+      <div class="row-main">
+        <span class="row-title">${titulo}</span>
+        <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
+      </div>
+      <strong class="${cls}" style="flex-shrink:0;">${sign}${fmtUSD(m.Monto)}</strong>
+    </div>
+  `;
+}
+
+// Fila deslizable de derecha a izquierda para Historial Completo
+function renderSwipeableHistoryRow(m) {
   const isIncome = m.Tipo === "Ingreso";
   const isSave = m.Tipo === "Ahorro";
   const sign = isIncome ? "+" : isSave ? "🎯 " : "-";
@@ -470,17 +502,111 @@ function renderMovementRow(m) {
   const safeDesc = titulo.replace(/'/g, "\\'").replace(/"/g, "&quot;");
 
   return `
-    <div class="list-row">
-      <div class="row-main">
-        <span class="row-title">${titulo}</span>
-        <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
+    <div class="swipe-mov-wrapper">
+      <div class="swipe-mov-content">
+        <div class="row-main">
+          <span class="row-title">${titulo}</span>
+          <span class="row-sub">${m.Usuario} • ${m.Clasificacion}${catTag}${metaTag} • ${m.Fecha}</span>
+        </div>
+        <strong class="${cls}" style="flex-shrink:0;">${sign}${fmtUSD(m.Monto)}</strong>
       </div>
-      <div class="mov-right-group">
-        <strong class="${cls}">${sign}${fmtUSD(m.Monto)}</strong>
-        <button class="delete-row-btn" title="Borrar movimiento" onclick="deleteMovement(this, ${m._row}, '${safeDesc}', ${Number(m.Monto) || 0})">🗑️</button>
-      </div>
+      <button type="button" class="swipe-del-action" onclick="deleteMovement(this, ${m._row}, '${safeDesc}', ${Number(m.Monto) || 0})">🗑️ Borrar</button>
     </div>
   `;
+}
+
+function attachHistorySwipeGestures() {
+  document.querySelectorAll(".swipe-mov-wrapper").forEach(wrapper => {
+    let startX = 0;
+    let startY = 0;
+
+    wrapper.addEventListener("touchstart", e => {
+      startX = e.changedTouches[0].clientX;
+      startY = e.changedTouches[0].clientY;
+    }, { passive: true });
+
+    wrapper.addEventListener("touchend", e => {
+      const endX = e.changedTouches[0].clientX;
+      const endY = e.changedTouches[0].clientY;
+      const diffX = endX - startX;
+      const diffY = endY - startY;
+
+      if (Math.abs(diffX) > 35 && Math.abs(diffX) > Math.abs(diffY)) {
+        if (diffX < 0) {
+          // Cierra otros abiertos y abre este
+          document.querySelectorAll(".swipe-mov-wrapper.swiped").forEach(other => {
+            if (other !== wrapper) other.classList.remove("swiped");
+          });
+          wrapper.classList.add("swiped");
+        } else {
+          wrapper.classList.remove("swiped");
+        }
+      }
+    }, { passive: true });
+  });
+}
+
+// Pulsación larga (~650ms) para eliminar todo el pago programado o Cashea
+function attachScheduledLongPress() {
+  document.querySelectorAll(".sched-pressable").forEach(el => {
+    let timer = null;
+    let startX = 0;
+    let startY = 0;
+    let triggered = false;
+
+    const startPress = (x, y) => {
+      startX = x;
+      startY = y;
+      triggered = false;
+      el.classList.add("pressing");
+      timer = setTimeout(() => {
+        triggered = true;
+        el.classList.remove("pressing");
+        if (navigator.vibrate) navigator.vibrate(40);
+        deleteScheduledItem(el.dataset.id, el.dataset.name);
+      }, 650);
+    };
+
+    const cancelPress = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      el.classList.remove("pressing");
+    };
+
+    el.addEventListener("touchstart", e => {
+      if (e.target.closest("button")) return;
+      const t = e.touches[0];
+      startPress(t.clientX, t.clientY);
+    }, { passive: true });
+
+    el.addEventListener("touchmove", e => {
+      if (!timer) return;
+      const t = e.touches[0];
+      if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) {
+        cancelPress();
+      }
+    }, { passive: true });
+
+    el.addEventListener("touchend", e => {
+      cancelPress();
+      if (triggered) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+
+    el.addEventListener("touchcancel", cancelPress);
+
+    // Soporte también en computadora con mouse
+    el.addEventListener("mousedown", e => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      startPress(e.clientX, e.clientY);
+    });
+    el.addEventListener("mouseup", cancelPress);
+    el.addEventListener("mouseleave", cancelPress);
+  });
 }
 
 function renderMovements() {
@@ -496,14 +622,15 @@ function renderMovements() {
   if (filteredRecent.length === 0) {
     recentEl.innerHTML = `<p class="helper-text" style="margin:4px 0;">Aún no hay ${recentTab === "Gasto" ? "gastos" : "ingresos"} registrados.</p>`;
   } else {
-    filteredRecent.forEach(m => recentEl.insertAdjacentHTML("beforeend", renderMovementRow(m)));
+    filteredRecent.forEach(m => recentEl.insertAdjacentHTML("beforeend", renderRecentRow(m)));
   }
 
   state.movimientos.forEach(m => {
-    fullEl.insertAdjacentHTML("beforeend", renderMovementRow(m));
+    fullEl.insertAdjacentHTML("beforeend", renderSwipeableHistoryRow(m));
   });
+  attachHistorySwipeGestures();
 
-  // 4. Pagos programados con menú desplegable para Cashea
+  // Pagos programados y Cashea con menú desplegable, Adelantar Pago y pulsación larga para borrar
   const activos = state.pagosProgramados.filter(p => p.Estado === "Activo");
   if (activos.length === 0) {
     schedEl.innerHTML = `<p class="helper-text">No tienes pagos fijos ni cuotas Cashea activas.</p>`;
@@ -511,6 +638,7 @@ function renderMovements() {
     activos.forEach(p => {
       const esCashea = p.Categoria === "Cashea" || (p.Cuotas_Restantes !== "" && p.Cuotas_Restantes != null);
       const proxFecha = String(p.Proxima_Fecha).slice(0, 10);
+      const safeName = String(p.Nombre || "").replace(/"/g, "&quot;");
 
       if (esCashea) {
         const cuotasRest = Math.max(1, Number(p.Cuotas_Restantes) || 1);
@@ -523,14 +651,17 @@ function renderMovements() {
           const fechaCuota = addDaysToYMD(proxFecha, k * stepDays);
           cuotasListHtml += `
             <div class="inst-line">
-              <span>Cuota ${k + 1} de ${cuotasRest} • <strong>${fechaCuota}</strong></span>
-              <span class="warn"><strong>${fmtUSD(montoCuota)}</strong></span>
+              <div class="inst-info">
+                <span>Cuota ${k + 1} de ${cuotasRest} • <strong>${fechaCuota}</strong></span>
+                <span class="warn"><strong>${fmtUSD(montoCuota)}</strong></span>
+              </div>
+              <button type="button" class="advance-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}', true)">Adelantar Pago</button>
             </div>
           `;
         }
 
         schedEl.insertAdjacentHTML("beforeend", `
-          <details class="sched-details">
+          <details class="sched-details sched-pressable" data-id="${p.ID}" data-name="${safeName}">
             <summary>
               <div class="row-main">
                 <span class="row-title">${p.Nombre} ▾</span>
@@ -538,7 +669,7 @@ function renderMovements() {
               </div>
               <div class="row-right">
                 <strong>${fmtUSD(montoCuota)}</strong>
-                <button class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}')">Pagar cuota</button>
+                <button type="button" class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}', false)">Pagar cuota</button>
               </div>
             </summary>
             <div class="installments-dropdown">
@@ -548,19 +679,20 @@ function renderMovements() {
         `);
       } else {
         schedEl.insertAdjacentHTML("beforeend", `
-          <div class="list-row">
+          <div class="list-row sched-pressable" data-id="${p.ID}" data-name="${safeName}">
             <div class="row-main">
               <span class="row-title">${p.Nombre}</span>
               <span class="row-sub">Próximo: ${proxFecha} • Día ${p.Valor_Frecuencia} de cada mes</span>
             </div>
             <div class="row-right">
               <strong>${fmtUSD(p.Monto_Cuota)}</strong>
-              <button class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}')">Pagar</button>
+              <button type="button" class="confirm-pay-btn" onclick="confirmScheduledPayment(event, this, '${p.ID}', false)">Pagar</button>
             </div>
           </div>
         `);
       }
     });
+    attachScheduledLongPress();
   }
 }
 
@@ -883,7 +1015,6 @@ function toggleCasheaInitial() {
   updateCasheaPreview();
 }
 
-// 5. Vista previa de cuotas Cashea sumando 14 días consecutivos
 function updateCasheaPreview() {
   const total = parseDecimal(document.getElementById("movMonto").value);
   const hasInit = document.getElementById("casheaHasInitial").value === "si";
@@ -964,7 +1095,6 @@ function initForms() {
   document.getElementById("casheaCuotas").addEventListener("input", updateCasheaPreview);
   document.getElementById("casheaPrimeraFecha").addEventListener("change", updateCasheaPreview);
 
-  // 1. Movimiento (Gasto Contado, Gasto Cashea o Ingreso)
   document.getElementById("formMovement").addEventListener("submit", async e => {
     e.preventDefault();
     const form = e.target;
@@ -1021,7 +1151,6 @@ function initForms() {
           return;
         }
 
-        // Gasto de Contado
         const ok = await postAction({
           action: "add_movement",
           Usuario: activeUser,
@@ -1038,7 +1167,6 @@ function initForms() {
           closeModal("modalMovement");
         }
       } else {
-        // Ingreso
         const goal = document.getElementById("movGoalSelect").value;
         const abono = parseDecimal(document.getElementById("movAbonoObjetivo").value);
         const ok = await postAction({
@@ -1061,7 +1189,6 @@ function initForms() {
     });
   });
 
-  // 2. Pago fijo mensual
   document.getElementById("formFixed").addEventListener("submit", async e => {
     e.preventDefault();
     const form = e.target;
@@ -1097,7 +1224,6 @@ function initForms() {
     });
   });
 
-  // 3. Abonar directo a objetivo
   document.getElementById("formDepositGoal").addEventListener("submit", async e => {
     e.preventDefault();
     const form = e.target;
@@ -1128,7 +1254,6 @@ function initForms() {
     });
   });
 
-  // 4. Crear nuevo objetivo
   document.getElementById("formNewGoal").addEventListener("submit", async e => {
     e.preventDefault();
     const form = e.target;
@@ -1147,7 +1272,6 @@ function initForms() {
     });
   });
 
-  // 5. Guardar porcentajes de presupuesto
   document.getElementById("budgetForm").addEventListener("submit", async e => {
     e.preventDefault();
     const form = e.target;

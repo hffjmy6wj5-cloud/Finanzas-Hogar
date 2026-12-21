@@ -378,12 +378,70 @@ body {
   gap: 10px;
 }
 
-/* Menú desplegable de cuotas Cashea */
+/* Swipe de derecha a izquierda para borrar movimiento en Historial completo */
+.swipe-mov-wrapper {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--crimson);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.swipe-mov-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--card-alt);
+  border-radius: 12px;
+  gap: 10px;
+  transition: transform 0.22s ease;
+  touch-action: pan-y;
+}
+
+.swipe-mov-wrapper.swiped .swipe-mov-content {
+  transform: translateX(-92px);
+}
+
+.swipe-del-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 92px;
+  background: var(--crimson);
+  color: #ffd6d6;
+  border: none;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  z-index: 1;
+}
+
+/* Menú desplegable de cuotas Cashea y pulsación larga para eliminar */
 .sched-details {
   background: var(--card-alt);
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.sched-pressable {
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.sched-pressable.pressing {
+  transform: scale(0.985);
+  border-color: var(--neg);
 }
 
 .sched-details summary {
@@ -402,24 +460,44 @@ body {
 
 .installments-dropdown {
   border-top: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.2);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .inst-line {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   color: var(--muted);
-  padding: 4px 0;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
 }
 
 .inst-line:last-child {
   border-bottom: none;
+}
+
+.inst-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.advance-pay-btn {
+  background: rgba(39, 223, 183, 0.15);
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .row-main {
@@ -448,23 +526,6 @@ body {
   align-items: flex-end;
   gap: 4px;
   flex-shrink: 0;
-}
-
-.mov-right-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.delete-row-btn {
-  background: var(--crimson);
-  border: 1px solid var(--crimson-border);
-  color: #ffd6d6;
-  font-size: 13px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  cursor: pointer;
 }
 
 .confirm-pay-btn {
@@ -707,7 +768,8 @@ body {
 
 .submit-btn:disabled,
 .confirm-pay-btn:disabled,
-.delete-row-btn:disabled {
+.advance-pay-btn:disabled,
+.swipe-del-action:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
