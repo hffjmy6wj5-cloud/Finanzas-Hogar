@@ -286,7 +286,7 @@ body {
   cursor: pointer;
 }
 
-/* Pestañas swipe en Últimos Movimientos */
+/* Pestañas swipe */
 .swipe-card {
   touch-action: pan-y;
 }
@@ -424,7 +424,7 @@ body {
   z-index: 1;
 }
 
-/* Menú desplegable de cuotas Cashea y pulsación larga para eliminar */
+/* Menú desplegable de cuotas Cashea y pulsación larga para editar/eliminar */
 .sched-details {
   background: var(--card-alt);
   border: 1px solid var(--border);
@@ -441,7 +441,7 @@ body {
 
 .sched-pressable.pressing {
   transform: scale(0.985);
-  border-color: var(--neg);
+  border-color: var(--primary);
 }
 
 .sched-details summary {
@@ -766,7 +766,19 @@ body {
   cursor: pointer;
 }
 
+.danger-btn {
+  background: var(--crimson);
+  border: 1px solid var(--crimson-border);
+  color: #ffd6d6;
+  padding: 13px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .submit-btn:disabled,
+.danger-btn:disabled,
 .confirm-pay-btn:disabled,
 .advance-pay-btn:disabled,
 .swipe-del-action:disabled {

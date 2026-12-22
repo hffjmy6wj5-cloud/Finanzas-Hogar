@@ -19,7 +19,7 @@
         <h1>Hogar USD</h1>
       </div>
       <div class="device-user-bar">
-        <button id="btnTestPush" class="icon-pill-btn" title="Probar notificación en ntfy" onclick="sendTestPush()">🔔</button>
+        <button id="btnTestPush" class="icon-pill-btn" title="Probar notificación en mi teléfono" onclick="sendTestPush()">🔔</button>
         <div class="device-badge" onclick="openUserSetupModal()" title="Toca para cambiar usuario de este teléfono">
           <span id="currentDeviceUserLabel">👤 Josué</span>
           <small>⇄</small>
@@ -42,7 +42,7 @@
       <section class="card balance-card">
         <div class="balance-header">
           <span>Balance disponible</span>
-          <button id="btnRefresh" class="refresh-btn" title="Actualizar">↻ Actualizar</button>
+          <button id="btnRefresh" class="refresh-btn" title="Actualizar" onclick="loadData()">↻ Actualizar</button>
         </div>
         <div id="totalBalance" class="balance-amount">$0.00</div>
         <div class="balance-metrics-4">
@@ -81,12 +81,17 @@
         </button>
       </section>
 
-      <!-- Alertas de pagos próximos o vencidos -->
-      <section id="duePaymentsSection" class="card alert-card hidden">
-        <div class="section-title">
-          <h3>⚠️ Pagos próximos o vencidos</h3>
+      <!-- Alertas de pagos vencidos / próximos (2 días) con swipe -->
+      <section id="duePaymentsSection" class="card alert-card swipe-card hidden">
+        <div class="section-title" style="margin-bottom: 8px;">
+          <h3>⚠️ Pagos vencidos y próximos</h3>
+        </div>
+        <div class="swipe-tabs">
+          <button type="button" class="swipe-tab due-tab active" data-tab="vencidos" onclick="setDueTab('vencidos')">Vencidos <span id="badgeOverdueCount"></span></button>
+          <button type="button" class="swipe-tab due-tab" data-tab="proximos" onclick="setDueTab('proximos')">Próximos (2d) <span id="badgeUpcomingCount"></span></button>
         </div>
         <div id="duePaymentsList" class="stack-list"></div>
+        <div class="swipe-hint">↔ Desliza entre Vencidos y Próximos</div>
       </section>
 
       <!-- Presupuesto mensual por porcentajes -->
@@ -105,8 +110,8 @@
           <button class="link-btn" onclick="switchView('viewHistory')">Ver todos</button>
         </div>
         <div class="swipe-tabs">
-          <button type="button" class="swipe-tab active" data-tab="Gasto" onclick="setRecentTab('Gasto')">Gastos</button>
-          <button type="button" class="swipe-tab" data-tab="Ingreso" onclick="setRecentTab('Ingreso')">Ingresos</button>
+          <button type="button" class="swipe-tab recent-tab active" data-tab="Gasto" onclick="setRecentTab('Gasto')">Gastos</button>
+          <button type="button" class="swipe-tab recent-tab" data-tab="Ingreso" onclick="setRecentTab('Ingreso')">Ingresos</button>
         </div>
         <div id="recentMovements" class="stack-list"></div>
         <div class="swipe-hint">↔ Desliza para cambiar entre Gastos e Ingresos</div>
@@ -138,11 +143,16 @@
 
     <!-- VISTA 3: HISTORIAL Y PAGOS PROGRAMADOS -->
     <main id="viewHistory" class="view">
-      <section class="card">
-        <div class="section-title">
+      <section id="scheduledHistoryCard" class="card swipe-card">
+        <div class="section-title" style="margin-bottom: 8px;">
           <h3>Pagos programados y Cashea</h3>
         </div>
+        <div class="swipe-tabs">
+          <button type="button" class="swipe-tab sched-tab active" data-tab="cashea" onclick="setSchedTab('cashea')">Cashea</button>
+          <button type="button" class="swipe-tab sched-tab" data-tab="fijos" onclick="setSchedTab('fijos')">Pagos Fijos</button>
+        </div>
         <div id="allScheduledList" class="stack-list"></div>
+        <div class="swipe-hint">↔ Desliza entre Cashea y Pagos Fijos • Mantén presionado para editar/borrar</div>
       </section>
 
       <section class="card">
@@ -150,6 +160,7 @@
           <h3>Historial completo</h3>
         </div>
         <div id="fullMovementsList" class="stack-list"></div>
+        <div class="swipe-hint">← Desliza un movimiento a la izquierda para borrar</div>
       </section>
     </main>
 
@@ -205,6 +216,62 @@
     </div>
   </div>
 
+  <!-- MODAL ACCIONES AL MANTENER PRESIONADO (EDITAR / ELIMINAR) -->
+  <div id="modalScheduledActions" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="schedActionTitle">Opciones del pago</h3>
+        <button class="close-btn" onclick="closeModal('modalScheduledActions')">✕</button>
+      </div>
+      <p class="helper-text" id="schedActionSub">Selecciona qué deseas hacer con este registro:</p>
+      <div class="stack-form">
+        <button type="button" class="submit-btn" style="margin-top:0;" onclick="openEditScheduledModal()">✏️ Editar registro</button>
+        <button type="button" class="danger-btn" onclick="confirmDeleteScheduledFromMenu()">🗑️ Eliminar por completo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR PAGO PROGRAMADO O CASHEA -->
+  <div id="modalEditScheduled" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Editar Registro</h3>
+        <button class="close-btn" onclick="closeModal('modalEditScheduled')">✕</button>
+      </div>
+      <form id="formEditScheduled" class="stack-form">
+        <input type="hidden" id="editSchedId" />
+        <input type="hidden" id="editSchedIsCashea" value="0" />
+
+        <label>Nombre</label>
+        <input type="text" id="editSchedNombre" required />
+
+        <label>Clasificación</label>
+        <select id="editSchedClasificacion">
+          <option value="Necesidad">Necesidad</option>
+          <option value="Deseo">Deseo</option>
+        </select>
+
+        <label>Monto de cada cuota / pago ($ USD)</label>
+        <input type="text" id="editSchedMonto" inputmode="decimal" autocomplete="off" required />
+
+        <div id="editSchedCuotasWrapper">
+          <label>Cuotas restantes</label>
+          <input type="text" id="editSchedCuotas" inputmode="numeric" />
+        </div>
+
+        <div id="editSchedDiaWrapper">
+          <label>Día de pago mensual (1 al 31)</label>
+          <input type="text" id="editSchedDia" inputmode="numeric" />
+        </div>
+
+        <label>Próxima fecha de vencimiento</label>
+        <input type="date" id="editSchedFecha" required />
+
+        <button type="submit" class="submit-btn">Guardar cambios</button>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL 1: NUEVO MOVIMIENTO (GASTO CONTADO / CASHEA / INGRESO) -->
   <div id="modalMovement" class="modal hidden">
     <div class="modal-box">
@@ -219,6 +286,9 @@
         </div>
         <input type="hidden" id="movTipo" value="Gasto" />
 
+        <label>Fecha del movimiento</label>
+        <input type="date" id="movFecha" required />
+
         <label>Monto total en USD ($)</label>
         <input type="text" id="movMonto" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
 
@@ -232,21 +302,21 @@
 
           <!-- Sub-panel cuando elige Crédito (Cashea) -->
           <div id="casheaSubBox" class="goal-prompt hidden stack-form">
-            <label>¿Fue con pago inicial?</label>
+            <label>¿Pagaste inicial (1.ª cuota hoy)?</label>
             <select id="casheaHasInitial" onchange="toggleCasheaInitial()">
               <option value="no">No (0% de inicial)</option>
-              <option value="si">Sí, pagué inicial</option>
+              <option value="si">Sí, pagué inicial (cuenta como cuota 1)</option>
             </select>
 
             <div id="casheaInitialWrapper" class="hidden">
-              <label>Monto de la inicial ($ USD)</label>
+              <label>Monto de la inicial / 1.ª cuota ($ USD)</label>
               <input type="text" id="casheaInicialMonto" inputmode="decimal" autocomplete="off" value="0" placeholder="0,00" />
             </div>
 
-            <label>¿En cuántas cuotas? (cada 14 días)</label>
+            <label>Total de cuotas del financiamiento (incluyendo inicial si hubo)</label>
             <input type="text" id="casheaCuotas" inputmode="numeric" value="3" />
 
-            <label>Fecha de la primera cuota</label>
+            <label>Fecha de la siguiente cuota pendiente</label>
             <input type="date" id="casheaPrimeraFecha" />
 
             <div id="casheaCalcPreview" class="cashea-preview">Cuotas de $0.00 cada 14 días</div>
